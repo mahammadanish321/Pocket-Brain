@@ -3,8 +3,8 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "bun --watch src/server.ts",
-        "start": "bun src/server.ts",
+        "dev": "bun --env-file=../../.env --watch src/server.ts",
+        "start": "bun --env-file=../../.env src/server.ts",
         "test": "bun test"
     },
     "dependencies": {
@@ -15,5 +15,8 @@
         "jsonwebtoken": "^9.0.3",
         "postgres": "^4.2.0",
         "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@types/jsonwebtoken": "^9.0.10"
     }
 }
