@@ -63,12 +63,13 @@ export class FakeAi implements AiProvider {
   }
 }
 
-export async function startApp(ai: AiProvider | null) {
+/** Bag-of-words vectors are less similar than real embeddings, so tests use a lower semantic cut-off. */
+export async function startApp(ai: AiProvider | null, search = { minSimilarity: 0.3 }) {
   const { sql } = await import("../src/db");
   const { migrate } = await import("../src/migrate");
   const { buildApp } = await import("../src/app");
   await migrate(sql, () => {});
-  const app = await buildApp({ ai, logger: false });
+  const app = await buildApp({ ai, logger: false, search });
   await app.ready();
   return { app, sql };
 }

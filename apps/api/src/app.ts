@@ -10,8 +10,10 @@ import { registerMcpRoutes } from "./mcp/mcp.server";
 import { registerMemoryRoutes } from "./memories/memory.routes";
 import { createMemoryService } from "./memories/memory.service";
 import { registerRelationshipRoutes } from "./relationships/relationship.routes";
+import { registerSearchRoutes } from "./search/search.routes";
+import { createSearchService, DEFAULT_SEARCH_CONFIG, type SearchConfig } from "./search/search.service";
 
-export async function buildApp(options: { ai: AiProvider | null; logger?: FastifyServerOptions["logger"] }) {
+export async function buildApp(options: { ai: AiProvider | null; logger?: FastifyServerOptions["logger"]; search?: Partial<SearchConfig> }) {
   const app = Fastify({ logger: options.logger ?? true });
   await app.register(cors, { origin: true });
   app.setErrorHandler(errorHandler);
@@ -28,6 +30,7 @@ export async function buildApp(options: { ai: AiProvider | null; logger?: Fastif
   const memories = createMemoryService(options.ai, app.log);
   registerAuthRoutes(app);
   registerMemoryRoutes(app, memories);
+  registerSearchRoutes(app, createSearchService(options.ai, { ...DEFAULT_SEARCH_CONFIG, ...options.search }));
   registerCategoryRoutes(app);
   registerEntityRoutes(app);
   registerRelationshipRoutes(app);

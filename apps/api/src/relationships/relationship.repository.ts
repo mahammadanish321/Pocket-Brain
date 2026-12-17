@@ -14,7 +14,7 @@ export type Relationship = {
 };
 
 /** A relationship is visible while at least one memory that asserted it still exists. */
-const liveEdge = (db: Db) => db`
+export const liveEdge = (db: Db) => db`
   EXISTS (
     SELECT 1 FROM relationship_sources rs JOIN memories m ON m.id = rs.memory_id AND m.deleted_at IS NULL
     WHERE rs.relationship_id = r.id
@@ -91,5 +91,38 @@ export const relationshipRepository = {
   async remove(userId: string, id: string) {
     const [deleted] = await sql<{ id: string }[]>`DELETE FROM relationships WHERE id = ${id} AND user_id = ${userId} RETURNING id`;
     return Boolean(deleted);
+  },
+
+  /**
+   * The neighbourhood of an entity up to `depth` hops over live edges. The user's own "me" node
+   * is included when reached but never walked through, since it connects to everything.
+   */
+  async graph(userId: string, entityId: string, depth: number) {
+    const nodes = await sql<{ id: string; name: string; type: string; depth: number }[]>`
+      WITH RECURSIVE walk(entity_id, depth) AS (
+        SELECT e.id, 0 FROM entities e WHERE e.id = ${entityId} AND e.user_id = ${userId} AND e.deleted_at IS NULL
+        UNION
+        SELECT CASE WHEN r.source_entity_id = w.entity_id THEN r.target_entity_id ELSE r.source_entity_id END, w.depth + 1
+        FROM walk w
+        JOIN entities we ON we.id = w.entity_id
+        JOIN relationships r ON r.user_id = ${userId} AND (r.source_entity_id = w.entity_id OR r.target_entity_id = w.entity_id)
+        WHERE w.depth < ${depth} AND (w.depth = 0 OR we.type <> 'self') AND ${liveEdge(sql)}
+      )
+      SELECT e.id, e.name, e.type, min(w.depth)::int AS depth
+      FROM walk w JOIN entities e ON e.id = w.entity_id AND e.deleted_at IS NULL
+      GROUP BY e.id
+      ORDER BY depth, e.name
+      LIMIT 200
+    `;
+    if (nodes.length === 0) return null;
+    const ids = nodes.map((node) => node.id);
+    const edges = await sql<Relationship[]>`
+      ${relationshipSelect(sql)}
+      WHERE r.user_id = ${userId} AND ${liveEdge(sql)}
+        AND r.source_entity_id = ANY(${ids}::uuid[]) AND r.target_entity_id = ANY(${ids}::uuid[])
+      ORDER BY r.updated_at DESC
+      LIMIT 500
+    `;
+    return { root: entityId, depth, nodes, edges };
   },
 };

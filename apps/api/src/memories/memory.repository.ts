@@ -97,21 +97,6 @@ export const memoryRepository = {
     `;
   },
 
-  /** Full-text plus substring match on title and content. */
-  keywordSearch(userId: string, query: string, limit: number) {
-    const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
-    return sql<Memory[]>`
-      SELECT ${memoryColumns(sql)}
-      FROM memories m LEFT JOIN categories c ON c.id = m.category_id
-      WHERE m.user_id = ${userId} AND m.deleted_at IS NULL
-        AND (to_tsvector('english', coalesce(m.title, '') || ' ' || m.content) @@ websearch_to_tsquery('english', ${query})
-             OR m.title ILIKE ${pattern} OR m.content ILIKE ${pattern})
-      ORDER BY ts_rank(to_tsvector('english', coalesce(m.title, '') || ' ' || m.content), websearch_to_tsquery('english', ${query})) DESC,
-               m.updated_at DESC
-      LIMIT ${limit}
-    `;
-  },
-
   async findByHash(db: Db, userId: string, hash: string, excludeId?: string) {
     const [match] = await db<{ id: string }[]>`
       SELECT id FROM memories

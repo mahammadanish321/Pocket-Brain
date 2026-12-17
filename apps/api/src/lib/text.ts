@@ -67,3 +67,8 @@ export function parseDate(value: string | null | undefined) {
   if (year < 1900 || year > 2200) return null;
   return date;
 }
+
+/** Lowercase words only, so entity names can be found inside a question. */
+export function normalizeQuery(query: string) {
+  return query.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+}

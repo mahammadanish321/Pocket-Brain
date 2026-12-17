@@ -1,7 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { z } from "zod";
 import { authenticate, type AuthContext } from "../auth/auth.service";
-import { memoryRepository } from "./memory.repository";
 import type { Actor, MemoryService } from "./memory.service";
 import { createMemorySchema, idParams, listMemoriesQuery, reprocessSchema, updateMemorySchema } from "./memory.schemas";
 
@@ -65,24 +63,5 @@ export function registerMemoryRoutes(app: FastifyInstance, memories: MemoryServi
     const result = await memories.reprocess(actor, id, options);
     if (!result) return reply.code(404).send({ error: "Memory not found" });
     return reply.code(options.wait ? 200 : 202).send(result);
-  });
-
-  app.post("/api/memories/search", async (request) => {
-    const auth = await authenticate(request);
-    const input = z.object({ query: z.string().trim().min(1).max(500), limit: z.number().int().min(1).max(100).default(20) }).parse(request.body);
-    return memoryRepository.keywordSearch(auth.userId, input.query, input.limit);
-  });
-
-  app.post("/api/memories/context", async (request) => {
-    const auth = await authenticate(request);
-    const input = z.object({ query: z.string().trim().min(1).max(500), limit: z.number().int().min(1).max(20).default(8) }).parse(request.body);
-    const results = await memoryRepository.keywordSearch(auth.userId, input.query, input.limit);
-    return {
-      query: input.query,
-      context: results.map((memory) => ({
-        id: memory.id, title: memory.title, content: memory.content, category: memory.category, tags: memory.tags, source: memory.source,
-      })),
-      memory_count: results.length,
-    };
   });
 }

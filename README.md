@@ -8,7 +8,7 @@ Built with Bun, Fastify, PostgreSQL + pgvector and Gemini. See `pocket_brain_doc
 | --- | --- |
 | 1. Foundation: accounts, API keys, memory CRUD, REST API, per-user isolation | Done |
 | 2. Intelligent memory: extraction, entities, categories, relationships, duplicates, versioning | Done |
-| 3. Retrieval: keyword + vector + relationship search, context bundles, ranking | Keyword search only |
+| 3. Retrieval: keyword + vector + relationship search, context bundles, ranking | Done |
 | 4-7. Multimedia, MCP server, local agent, advanced intelligence | Not started |
 
 ## Requirements
@@ -101,8 +101,8 @@ All endpoints except `/health`, register and login need `Authorization: Bearer <
 | `DELETE` | `/api/memories/:id` | soft delete, recorded in history |
 | `GET` | `/api/memories/:id/history` | every version with change type and API key |
 | `POST` | `/api/memories/:id/reprocess` | body `{ "extract": true, "wait": true }` |
-| `POST` | `/api/memories/search` | `{ "query", "limit" }` keyword search |
-| `POST` | `/api/memories/context` | `{ "query", "limit" }` compact context for an assistant |
+| `POST` | `/api/memories/search` | hybrid search, see [Retrieval](#retrieval) |
+| `POST` | `/api/memories/context` | context bundle for an assistant, see [Retrieval](#retrieval) |
 
 ```bash
 curl -X POST http://localhost:3000/api/memories \
@@ -122,11 +122,45 @@ The response contains the stored `memory` and a `processing` report: the categor
 | `PATCH` `DELETE` | `/api/categories/:id` | rename; deleting keeps the memories, uncategorised |
 | `GET` | `/api/entities` | `?type=person&q=rahul&limit&offset` |
 | `GET` | `/api/entities/:id` | entity with relationships and memories |
+| `GET` | `/api/entities/:id/graph` | `?depth=1..3` neighbourhood: nodes with hop distance, and edges |
 | `PATCH` `DELETE` | `/api/entities/:id` | fix a name, type, aliases or description; delete a wrong one |
 | `POST` | `/api/entities/:id/merge` | `{ "into": "<entity id>" }` folds a duplicate into another |
 | `GET` | `/api/relationships` | `?entity_id&type&limit&offset` |
 | `DELETE` | `/api/relationships/:id` | |
 | `GET` | `/mcp/tools` | tool discovery for MCP-style clients |
+
+### Retrieval
+
+`POST /api/memories/search` combines four signals and fuses them with weighted reciprocal rank fusion, so a memory found by several signals ranks above one found by only one:
+
+| Signal | What it finds | Weight |
+| --- | --- | --- |
+| `keyword` | full-text match on title, summary, tags and content (any of the question's words; an exact phrase ranks first) | 1.0 |
+| `semantic` | embedding similarity ≥ `SEMANTIC_MIN_SIMILARITY` (default 0.63) | 1.0 |
+| `entity` | memories mentioning an entity named in the query, by name, alias or (for people) first or last name | 0.8 |
+| `graph` | memories about entities one relationship away from those (never hopping through "me") | 0.3 |
+
+```bash
+curl -X POST http://localhost:3000/api/memories/search \
+  -H 'Authorization: Bearer <API_KEY>' -H 'Content-Type: application/json' \
+  -d '{"query":"what do I know about Ronny?","limit":10}'
+```
+
+Body: `query` (required), `limit` (default 10), `mode` (`hybrid` default, `keyword` or `semantic`), and filters `from` / `to` (ISO dates, on when it happened, or when it was saved if no date is known; a plain `to` date includes that day), `category`, `tags` (any of), `entity_ids` (any of).
+
+Each result is the memory plus `relevance` (0-1), `matched_by`, `similarity`, `matched_entities` and `related_via` (the graph entities that connected it). The response also lists the `matched_entities` found in the query and any `warnings` (for example, semantic search off without an AI key).
+
+`POST /api/memories/context` takes the same body plus `max_chars` (default 6000) and returns what an assistant needs to answer: the ranked `memories`, the `entities` involved, the `relationships` between them, and a prompt-ready `text` that stays within `max_chars`:
+
+```text
+Memories from the user's personal memory (most relevant first):
+- [2026-12-12] Won Second Place at Smart India Hackathon: Last Saturday I joined the Smart India Hackathon ... (Achievements, award)
+People, places and things:
+- Rahul Sharma (person, also "ronny"): Team member
+Connections:
+- User participated in Smart India Hackathon
+- Rahul Sharma works on NoteMind
+```
 
 ## Tests
 
