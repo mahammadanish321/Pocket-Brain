@@ -10,7 +10,8 @@
   "scripts": {
     "dev": "bun run --cwd apps/api dev",
     "start": "bun run --cwd apps/api start",
-    "test": "bun test"
+    "test": "bun test",
+    "db:migrate": "bun run --cwd apps/api db:migrate"
   },
   "devDependencies": {
     "@types/bun": "latest"

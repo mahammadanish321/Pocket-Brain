@@ -5,6 +5,7 @@
     "scripts": {
         "dev": "bun --env-file=../../.env --watch src/server.ts",
         "start": "bun --env-file=../../.env src/server.ts",
+        "db:migrate": "bun --env-file=../../.env src/migrate.ts",
         "test": "bun test"
     },
     "dependencies": {
